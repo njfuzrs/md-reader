@@ -30,6 +30,7 @@ export default {
   FOLDER_LABEL: p`folder-label`,
   FOLDER_EMPTY: p`folder-empty`,
   FOLDER_LOADING: p`folder-loading`,
+  TABLE_WRAP: p`table-wrap`,
   MODAL: p`modal`,
   ZOOM_IMAGE: p`zoom-image`,
 }

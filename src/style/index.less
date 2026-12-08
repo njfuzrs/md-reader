@@ -369,17 +369,17 @@ body.md-reader {
         transition: max-width 0.1s;
         &.centered {
           max-width: 900px;
-          overflow-x: visible;
-          // A wide table grows past both edges of the text column, staying
-          // centered on it, until it reaches the page padding.
-          > table {
-            width: max-content;
-            min-width: 100%;
-            // 140px is the column's 70px horizontal padding on both sides.
-            max-width: calc(100vw - var(--side-width) - 140px);
-            position: relative;
-            left: 50%;
-            translate: -50%;
+          // 表格宽度恒等于文本列：短表由 width: 100% 铺满，宽表在列内换行；
+          // 只有内容窄不下去（超长不可断 token）时才由 wrapper 横向滚动。
+          // 这样每个表格的左右边界都与正文对齐，不会互相错位。
+          .md-reader__table-wrap {
+            overflow-x: auto;
+            > table {
+              // 主题把 table 设为 block 以便自己滚动，但 block 表格无法铺满
+              // 容器（短表会窄于文本列）；滚动交给 wrapper 后恢复表格布局。
+              display: table;
+              width: 100%;
+            }
           }
         }
         .theme(); // markdown theme
