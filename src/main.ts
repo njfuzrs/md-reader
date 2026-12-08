@@ -24,9 +24,13 @@ import goTopIcon from '@/images/icon_go_top.svg'
 import i18n from '@/config/i18n'
 import {
   canBrowseFolder,
+  getDirChain,
   getDirName,
   getDirUrl,
+  getHomeDirUrl,
   getParentDirUrl,
+  hasProjectMarker,
+  hasVcsMarker,
   normalizeUrl,
   parseDirIndex,
   pickTreeEntries,
@@ -159,6 +163,11 @@ function main(data: Data) {
   const browserable = canBrowseFolder()
   let folderPanel: Ele<HTMLElement> = null
   let folderRootDir = ''
+  let folderRootResolved = false
+  let folderRenderToken = 0
+  const currentDirUrl = getDirUrl(location.href)
+  const currentFileUrl = normalizeUrl(location.href)
+  const dirCache = new Map<string, DirEntry[]>()
   const sideWrap = new Ele<HTMLElement>('div', {
     className: className.SIDE_WRAP,
   })
@@ -166,10 +175,10 @@ function main(data: Data) {
   if (browserable && configData.folderTree) {
     // 两栏并排：文件夹树在左，文档大纲在右，侧边栏整体加宽
     BODY.classList.add(className.TWO_COL)
-    folderRootDir = getDirUrl(location.href)
+    folderRootDir = currentDirUrl
     folderPanel = new Ele<HTMLElement>('div', { className: className.FOLDER })
     sideWrap.append(folderPanel)
-    renderFolderPanel()
+    void renderFolderPanel()
   }
   /* 大纲栏：标题固定，列表独立滚动，与左侧文件夹栏对齐 */
   const outlinePanel = new Ele<HTMLElement>('div', {
@@ -423,8 +432,45 @@ function main(data: Data) {
 
   /* ---------- folder tree ---------- */
 
-  function renderFolderPanel() {
+  /**
+   * 定位目录树根：
+   * 1. 向上找最近的 VCS 根（.git/.hg/.svn），优先展示整个仓库；
+   * 2. 没有 VCS 时记住最近的项目标记（package.json 等）；
+   * 3. 到用户主目录为止，避免把整块磁盘塞进侧边栏。
+   */
+  async function resolveFolderRoot(): Promise<string> {
+    const homeDir = getHomeDirUrl(currentDirUrl)
+    let dir = currentDirUrl
+    let lastDir = currentDirUrl
+    let projectDir = ''
+
+    for (let depth = 0; dir && depth < 24; depth++) {
+      const entries = await loadDir(dir)
+      // 空列表通常意味着目录读取失败，不再继续向上试探
+      if (!entries.length) break
+      lastDir = dir
+      if (hasVcsMarker(entries)) return dir
+      if (!projectDir && hasProjectMarker(entries)) projectDir = dir
+      if (homeDir && normalizeUrl(dir) === normalizeUrl(homeDir)) {
+        return projectDir || homeDir
+      }
+      const parent = getParentDirUrl(dir)
+      if (!parent || normalizeUrl(parent) === normalizeUrl(dir)) break
+      dir = parent
+    }
+    return projectDir || lastDir
+  }
+
+  async function renderFolderPanel() {
     if (!folderPanel) return
+    const token = ++folderRenderToken
+
+    if (!folderRootResolved) {
+      folderRootDir = await resolveFolderRoot()
+      folderRootResolved = true
+    }
+    if (token !== folderRenderToken) return
+
     folderPanel.innerHTML = ''
 
     const head = new Ele<HTMLElement>('div', {
@@ -439,7 +485,7 @@ function main(data: Data) {
       const parent = getParentDirUrl(folderRootDir)
       if (parent) {
         folderRootDir = parent
-        renderFolderPanel()
+        void renderFolderPanel()
       }
     })
     const rootName = new Ele<HTMLElement>('span', {
@@ -460,26 +506,32 @@ function main(data: Data) {
     folderPanel.append([head, listWrap])
     listWrap.append(loading)
 
-    loadDir(folderRootDir).then(entries => {
-      loading.remove()
-      const treeEntries = pickTreeEntries(entries)
-      if (!treeEntries.length) {
-        const empty = new Ele<HTMLElement>('div', {
-          className: className.FOLDER_EMPTY,
-        })
-        empty.textContent = localize('folder_empty')
-        listWrap.append(empty)
-        return
-      }
-      const list = new Ele<HTMLElement>('ul')
-      renderDirEntries(treeEntries, list)
-      listWrap.append(list)
-    })
+    const chain = getDirChain(folderRootDir, currentDirUrl)
+    const treeEntries = pickTreeEntries(await loadDir(folderRootDir))
+    if (token !== folderRenderToken) return
+    loading.remove()
+
+    if (!treeEntries.length) {
+      const empty = new Ele<HTMLElement>('div', {
+        className: className.FOLDER_EMPTY,
+      })
+      empty.textContent = localize('folder_empty')
+      listWrap.append(empty)
+      return
+    }
+
+    const list = new Ele<HTMLElement>('ul')
+    await renderDirEntries(treeEntries, list, chain)
+    if (token !== folderRenderToken) return
+    listWrap.append(list)
   }
 
-  function renderDirEntries(entries: DirEntry[], list: Ele<HTMLElement>) {
-    const currentUrl = normalizeUrl(location.href)
-    entries.forEach(entry => {
+  async function renderDirEntries(
+    entries: DirEntry[],
+    list: Ele<HTMLElement>,
+    chain: Set<string>,
+  ) {
+    for (const entry of entries) {
       const li = new Ele<HTMLElement>('li', {
         className: entry.isDir
           ? [className.FOLDER_LI, className.FOLDER_LI_DIR]
@@ -494,38 +546,51 @@ function main(data: Data) {
       if (entry.isDir) {
         const childList = new Ele<HTMLElement>('ul')
         li.append([label, childList])
+        if (chain.has(normalizeUrl(entry.url))) {
+          li.classList.add(className.FOLDER_LI_EXPANDED)
+          li.ele.dataset.loaded = '1'
+          const children = pickTreeEntries(await loadDir(entry.url))
+          await renderDirEntries(children, childList, chain)
+        }
         label.on('click', () => {
           const expanded = li.classList.toggle(className.FOLDER_LI_EXPANDED)
           if (!expanded || li.ele.dataset.loaded) return
           li.ele.dataset.loaded = '1'
-          loadDir(entry.url).then(children => {
-            renderDirEntries(pickTreeEntries(children), childList)
+          void loadDir(entry.url).then(async children => {
+            await renderDirEntries(
+              pickTreeEntries(children),
+              childList,
+              new Set<string>(),
+            )
           })
         })
       } else {
         ;(label.ele as HTMLAnchorElement).href = entry.url
-        if (normalizeUrl(entry.url) === currentUrl) {
+        if (normalizeUrl(entry.url) === currentFileUrl) {
           li.classList.add(className.FOLDER_LI_ACTIVE)
         }
         li.append(label)
       }
 
       list.append(li)
-    })
+    }
   }
 
   function loadDir(dirUrl: string): Promise<DirEntry[]> {
+    const key = normalizeUrl(dirUrl)
+    const cached = dirCache.get(key)
+    if (cached) return Promise.resolve(cached)
+
     return new Promise(resolve => {
       chrome.runtime.sendMessage(
         { action: 'listDir', data: { url: dirUrl } },
         (res?: { ok?: boolean; html?: string }) => {
           // 读不到（权限未开 / 无目录索引）时按空目录处理，不打扰阅读
           void chrome.runtime.lastError
-          if (!res?.ok || !res.html) {
-            resolve([])
-            return
-          }
-          resolve(parseDirIndex(res.html, dirUrl))
+          const entries =
+            res?.ok && res.html ? parseDirIndex(res.html, dirUrl) : []
+          dirCache.set(key, entries)
+          resolve(entries)
         },
       )
     })

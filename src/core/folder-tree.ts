@@ -21,6 +21,37 @@ export interface DirEntry {
 
 const MD_EXT_RE = /\.(md|mdx|mkd|markdown)$/i
 
+/** 版本控制目录：优先作为项目根，同时不出现在树里 */
+const VCS_MARKERS: Record<string, true> = {
+  '.git': true,
+  '.hg': true,
+  '.svn': true,
+}
+
+/** 技术栈/笔记工具的根标记文件，用于找不到 .git 时定位项目根 */
+const PROJECT_MARKERS: Record<string, true> = {
+  'package.json': true,
+  'pnpm-workspace.yaml': true,
+  'pnpm-lock.yaml': true,
+  'yarn.lock': true,
+  'bun.lock': true,
+  'bun.lockb': true,
+  'pyproject.toml': true,
+  'Cargo.toml': true,
+  'go.mod': true,
+  'pom.xml': true,
+  'build.gradle': true,
+  'composer.json': true,
+  Gemfile: true,
+  '.obsidian': true,
+}
+
+/** 目录树里始终隐藏的噪音目录（VCS 元数据、依赖目录） */
+const NOISE_DIRS: Record<string, true> = {
+  ...VCS_MARKERS,
+  node_modules: true,
+}
+
 /** 是否为可在本扩展内预览的 markdown 文件（按 URL 判断） */
 export function isMarkdownUrl(url: string): boolean {
   return MD_EXT_RE.test(getPathname(url))
@@ -115,11 +146,9 @@ export function parseDirIndex(html: string, dirUrl: string): DirEntry[] {
     if (!name || name === '.' || name === '..') continue
     if (seen.has(name)) continue
     seen.add(name)
-    entries.push({
-      name,
-      isDir: m[3] === '1' || m[3] === 'true',
-      url: joinUrl(dirUrl, name),
-    })
+    const isDir = m[3] === '1' || m[3] === 'true'
+    const url = joinUrl(dirUrl, name)
+    entries.push({ name, isDir, url: isDir ? `${url}/` : url })
   }
 
   // 策略 B：静态 HTML 目录列表
@@ -133,11 +162,9 @@ export function parseDirIndex(html: string, dirUrl: string): DirEntry[] {
       const name = safeDecode(href.replace(/\/$/, ''))
       if (!name || seen.has(name)) continue
       seen.add(name)
-      entries.push({
-        name,
-        isDir: href.endsWith('/'),
-        url: joinUrl(dirUrl, name),
-      })
+      const isDir = href.endsWith('/')
+      const url = joinUrl(dirUrl, name)
+      entries.push({ name, isDir, url: isDir ? `${url}/` : url })
     }
   }
 
@@ -155,9 +182,60 @@ export function sortEntries(entries: DirEntry[]): DirEntry[] {
   })
 }
 
-/** 目录树只展示子目录和 markdown 文件 */
+/** 目录树只展示子目录和 markdown 文件，并隐藏 VCS/依赖噪音 */
 export function pickTreeEntries(entries: DirEntry[]): DirEntry[] {
-  return entries.filter(entry => entry.isDir || isMarkdownUrl(entry.url))
+  return entries.filter(
+    entry =>
+      !NOISE_DIRS[entry.name] && (entry.isDir || isMarkdownUrl(entry.url)),
+  )
+}
+
+/** 当前目录是否带版本控制元数据（.git 在 worktree 里可能是文件） */
+export function hasVcsMarker(entries: DirEntry[]): boolean {
+  return entries.some(entry => VCS_MARKERS[entry.name])
+}
+
+/** 当前目录是否带常见项目/笔记工具的根标记 */
+export function hasProjectMarker(entries: DirEntry[]): boolean {
+  return entries.some(entry => PROJECT_MARKERS[entry.name])
+}
+
+/**
+ * 从路径推断用户主目录：
+ * - macOS / Linux: /Users/<name>/、/home/<name>/
+ * - Windows: /C:/Users/<name>/
+ * 识别不了（如外置卷、网络盘）时返回空串。
+ */
+export function getHomeDirUrl(dirUrl: string): string {
+  try {
+    const u = new URL(dirUrl)
+    const match =
+      u.pathname.match(/^\/(?:Users|home)\/[^/]+\//) ||
+      u.pathname.match(/^\/[A-Za-z]:\/Users\/[^/]+\//)
+    return match ? `${u.protocol}//${u.host}${match[0]}` : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 返回从 rootDir 到 targetDir 的目录链（含两端），用于自动展开当前文件路径。
+ * targetDir 不在 rootDir 下时返回空集合。
+ */
+export function getDirChain(rootDir: string, targetDir: string): Set<string> {
+  const chain = new Set<string>()
+  const rootKey = normalizeUrl(rootDir)
+  const targetKey = normalizeUrl(targetDir)
+  if (!rootKey || !targetKey.startsWith(rootKey)) return chain
+
+  let dir = targetDir
+  while (dir) {
+    const key = normalizeUrl(dir)
+    chain.add(key)
+    if (key === rootKey) return chain
+    dir = getParentDirUrl(dir)
+  }
+  return chain
 }
 
 /** addRow 的参数是 JS 字符串字面量，用 JSON.parse 还原转义 */
