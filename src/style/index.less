@@ -9,6 +9,7 @@
 @icon-folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 12.5v-9c0-.55.45-1 1-1h2.6l1.5 1.5h4.9c.55 0 1 .45 1 1v7.5c0 .55-.45 1-1 1h-9c-.55 0-1-.45-1-1z'/%3E%3C/svg%3E");
 @icon-file: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 1.75h5.5L13 5.25v9c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1v-11.5c0-.55.45-1 1-1z'/%3E%3Cpath d='M9.5 1.75v3.5H13'/%3E%3C/svg%3E");
 @icon-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 12.5v-9M4.2 7.3 8 3.5l3.8 3.8'/%3E%3C/svg%3E");
+@icon-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 4h.01M2.6 8h.01M2.6 12h.01M5.5 4h8M5.5 8h8M5.5 12h8'/%3E%3C/svg%3E");
 
 // SVG 以 mask 绘制：形状取自 SVG，颜色由 background-color（通常 currentColor）决定，
 // 这样同一份图标可以跟随主题和悬停变色。
@@ -76,63 +77,125 @@ body.md-reader {
       will-change: transform, box-shadow;
     }
 
+    // 大纲栏：标题固定，列表独立滚动
+    &__outline {
+      display: flex;
+      flex: 1 1 0;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    // 标题栏与左侧文件夹栏同高、同分隔线，两栏列表首项水平对齐
+    &__outline-head {
+      display: flex;
+      flex: none;
+      align-items: center;
+      padding: 16px 12px 10px;
+      border-bottom: 1px solid var(--color-side-border);
+      background: var(--color-side-bg);
+    }
+
+    &__outline-title {
+      overflow: hidden;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 18px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: var(--color-text-primary);
+      &::before {
+        content: '';
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        margin-right: 6px;
+        vertical-align: -2px;
+        .mask-icon(@icon-list);
+        background-color: var(--color-primary);
+      }
+    }
+
     &__side {
       overflow: auto;
-      flex: 1 1 0;
-      min-width: 0;
-      line-height: 1.4;
-      font-size: 14px;
-      padding: 22px 0;
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 6px 8px 18px;
       margin: 0;
       list-style: none;
       color: var(--color-side);
+      font-size: 13px;
+      line-height: 1.4;
+      scroll-padding: 8px 0;
+      .scrollbar();
       li {
-        &.md-reader__side-li--active {
-          a {
-            font-weight: bolder;
-            color: var(--color-primary);
-          }
-        }
+        margin: 1px 0;
         a {
+          position: relative;
           overflow: hidden;
-          display: -webkit-box;
-          padding: 0.3em 1.6em 0.3em 0;
-          word-break: break-all;
+          display: block;
+          padding: 5px 8px;
+          border-radius: 6px;
+          white-space: nowrap;
           text-overflow: ellipsis;
           text-decoration: none;
-          transition: color 0.1s;
           color: inherit;
-          -webkit-box-orient: vertical;
-          -webkit-line-clamp: 2;
+          transition: background 0.12s, color 0.12s;
           &:hover {
-            color: var(--color-primary);
+            background: var(--color-side-hover-bg);
+            color: var(--color-text-primary);
+          }
+          &:focus-visible {
+            outline: 2px solid var(--color-primary);
+            outline-offset: -2px;
+          }
+        }
+        &.md-reader__side-li--active a {
+          background: var(--color-primary-alpha-10);
+          color: var(--color-primary);
+          font-weight: 600;
+          // 左侧圆角竖条，与文件夹栏选中态一致
+          &::before {
+            content: '';
+            position: absolute;
+            top: 5px;
+            bottom: 5px;
+            left: 0;
+            width: 3px;
+            border-radius: 3px;
+            background: var(--color-primary);
           }
         }
         &.md-reader__side {
+          // 每级缩进 12px：层级靠缩进和字重区分，不再用换行折断长标题
           .head-indent (@l) {
-            padding-left: 0.618em * (@l - 1) + 1.6em;
+            padding-left: 8px + (@l - 1) * 12px;
           }
           &-h1 a {
             .head-indent(1);
-            font-size: 1.02em;
-            font-weight: bolder;
+            font-weight: 600;
+            color: var(--color-text-primary);
           }
           &-h2 a {
             .head-indent(2);
-            font-size: 1.01em;
-            font-weight: bolder;
+            font-weight: 600;
+            color: var(--color-text-primary);
           }
           &-h3 a {
             .head-indent(3);
           }
           &-h4 a {
             .head-indent(4);
+            font-size: 12px;
           }
           &-h5 a {
             .head-indent(5);
+            font-size: 12px;
           }
           &-h6 a {
             .head-indent(6);
+            font-size: 12px;
           }
         }
       }

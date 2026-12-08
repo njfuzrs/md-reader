@@ -171,7 +171,20 @@ function main(data: Data) {
     sideWrap.append(folderPanel)
     renderFolderPanel()
   }
-  sideWrap.append(mdSide)
+  /* 大纲栏：标题固定，列表独立滚动，与左侧文件夹栏对齐 */
+  const outlinePanel = new Ele<HTMLElement>('div', {
+    className: className.OUTLINE,
+  })
+  const outlineHead = new Ele<HTMLElement>('div', {
+    className: className.OUTLINE_HEAD,
+  })
+  const outlineTitle = new Ele<HTMLElement>('span', {
+    className: className.OUTLINE_TITLE,
+  })
+  outlineTitle.textContent = localize('label_outline')
+  outlineHead.append(outlineTitle)
+  outlinePanel.append([outlineHead, mdSide])
+  sideWrap.append(outlinePanel)
 
   /* render raw toggle button */
   const rawToggleBtn = new Ele<HTMLElement>(
@@ -183,7 +196,7 @@ function main(data: Data) {
     svg(codeIcon),
   )
   rawToggleBtn.on('click', () => {
-    lifecycle.toggleRaw([mdBody, mdSide])
+    lifecycle.toggleRaw([mdBody, sideWrap])
   })
 
   /* render side expand button */
