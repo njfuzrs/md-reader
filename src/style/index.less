@@ -4,6 +4,26 @@
 // 注意：Less 不会对 CSS 自定义属性的值做运算，必须先在变量里算好再赋给 --md-*
 @side-total-width: @side-width + @folder-width;
 
+/* 目录树图标（内联 SVG，不额外引入图片资源） */
+@icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.8 3.5 10.2 8 5.8 12.5'/%3E%3C/svg%3E");
+@icon-folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 12.5v-9c0-.55.45-1 1-1h2.6l1.5 1.5h4.9c.55 0 1 .45 1 1v7.5c0 .55-.45 1-1 1h-9c-.55 0-1-.45-1-1z'/%3E%3C/svg%3E");
+@icon-file: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 1.75h5.5L13 5.25v9c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1v-11.5c0-.55.45-1 1-1z'/%3E%3Cpath d='M9.5 1.75v3.5H13'/%3E%3C/svg%3E");
+@icon-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 12.5v-9M4.2 7.3 8 3.5l3.8 3.8'/%3E%3C/svg%3E");
+
+// SVG 以 mask 绘制：形状取自 SVG，颜色由 background-color（通常 currentColor）决定，
+// 这样同一份图标可以跟随主题和悬停变色。
+.mask-icon(@svg) {
+  background-color: currentColor;
+  -webkit-mask-image: @svg;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-image: @svg;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
 body.md-reader {
   // 侧边栏总宽；两栏模式（md-reader--two-col）下会加宽
   --md-side-width: @side-width;
@@ -125,50 +145,80 @@ body.md-reader {
       flex-direction: column;
       overflow: auto;
       min-width: 0;
-      padding: 22px 0;
       border-right: 1px solid var(--color-side-border);
       color: var(--color-side);
+      .scrollbar();
     }
 
+    // 顶栏：返回上级 + 当前目录名，列表滚动时吸顶
     &__folder-head {
+      position: sticky;
+      top: 0;
+      z-index: 1;
       display: flex;
+      flex: none;
       align-items: center;
       gap: 6px;
-      padding: 0 16px 10px;
-      margin-bottom: 2px;
+      padding: 16px 12px 10px;
       border-bottom: 1px solid var(--color-side-border);
+      background: var(--color-side-bg);
     }
 
     &__folder-up {
+      position: relative;
       flex: none;
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 24px;
       padding: 0;
-      font-size: 13px;
+      // 隐藏渲染层写入的 "↑" 文本，图标统一由 ::before 绘制
+      font-size: 0;
       line-height: 1;
-      border: 1px solid var(--color-side-border);
-      border-radius: 5px;
+      border: none;
+      border-radius: 6px;
       background: transparent;
       color: var(--color-side);
       cursor: pointer;
-      transition: color 0.15s, border-color 0.15s;
+      transition: background 0.15s, color 0.15s, transform 0.1s;
+      &::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 14px;
+        height: 14px;
+        transform: translate(-50%, -50%);
+        .mask-icon(@icon-up);
+      }
       &:hover {
         color: var(--color-primary);
-        border-color: var(--color-primary);
+        background: var(--color-primary-alpha-10);
+      }
+      &:active {
+        transform: scale(0.92);
       }
     }
 
     &__folder-root {
       overflow: hidden;
       font-size: 13px;
-      font-weight: bolder;
+      font-weight: 600;
       white-space: nowrap;
       text-overflow: ellipsis;
-      color: var(--color-side);
+      color: var(--color-text-primary);
+      &::before {
+        content: '';
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        margin-right: 6px;
+        vertical-align: -2px;
+        .mask-icon(@icon-folder);
+        background-color: var(--color-primary);
+      }
     }
 
     &__folder-list {
-      padding: 6px 0 12px;
+      padding: 6px 8px 18px;
       font-size: 13px;
       ul {
         padding: 0;
@@ -178,18 +228,77 @@ body.md-reader {
       // 子目录默认收起，由 li 的 expanded 状态展开
       ul ul {
         display: none;
-        padding-left: 14px;
+        padding-left: 12px;
+      }
+    }
+
+    &__folder-li {
+      margin: 1px 0;
+    }
+
+    &__folder-label {
+      position: relative;
+      overflow: hidden;
+      display: block;
+      width: 100%;
+      padding: 5px 8px 5px 28px;
+      font: inherit;
+      line-height: 18px;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-decoration: none;
+      color: var(--color-side);
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+      // 默认是 markdown 文件图标，目录项在下面覆盖为文件夹图标
+      &::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 8px;
+        width: 14px;
+        height: 14px;
+        margin-top: -7px;
+        opacity: 0.55;
+        .mask-icon(@icon-file);
+      }
+      &:hover {
+        color: var(--color-primary);
+        background: var(--color-primary-alpha-10);
+        &::after {
+          opacity: 1;
+        }
       }
     }
 
     &__folder-li--dir {
-      > .md-reader__folder-label::before {
-        content: '▸';
-        display: inline-block;
-        width: 1em;
-        margin-right: 2px;
-        transition: transform 0.15s;
-        transform-origin: center;
+      > .md-reader__folder-label {
+        padding-left: 42px;
+        font-weight: 500;
+        // 折叠箭头
+        &::before {
+          content: '';
+          position: absolute;
+          top: 50%;
+          left: 8px;
+          width: 12px;
+          height: 12px;
+          margin-top: -6px;
+          opacity: 0.5;
+          transition: transform 0.15s, opacity 0.15s;
+          .mask-icon(@icon-chevron);
+        }
+        &::after {
+          left: 24px;
+          .mask-icon(@icon-folder);
+        }
+      }
+      &:hover > .md-reader__folder-label::before {
+        opacity: 1;
       }
       &.md-reader__folder-li--expanded {
         > ul {
@@ -197,41 +306,54 @@ body.md-reader {
         }
         > .md-reader__folder-label::before {
           transform: rotate(90deg);
+          opacity: 1;
         }
       }
     }
 
     &__folder-li--active > .md-reader__folder-label {
-      font-weight: bolder;
+      background: var(--color-primary-alpha-10);
       color: var(--color-primary);
-    }
-
-    &__folder-label {
-      overflow: hidden;
-      display: block;
-      width: 100%;
-      padding: 0.28em 16px 0.28em 10px;
-      font: inherit;
-      text-align: left;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      text-decoration: none;
-      color: inherit;
-      border: none;
-      border-radius: 0;
-      background: transparent;
-      cursor: pointer;
-      &:hover {
-        color: var(--color-primary);
+      font-weight: 600;
+      // 左侧圆角竖条，比 inset 阴影更干净
+      &::before {
+        content: '';
+        position: absolute;
+        top: 4px;
+        bottom: 4px;
+        left: 0;
+        width: 3px;
+        border-radius: 3px;
+        background: var(--color-primary);
+      }
+      &::after {
+        opacity: 1;
       }
     }
 
-    &__folder-empty,
+    &__folder-empty {
+      padding: 18px 10px;
+      font-size: 12px;
+      text-align: center;
+      color: var(--color-side);
+      opacity: 0.6;
+    }
+
     &__folder-loading {
-      padding: 10px 16px;
+      padding: 12px 10px;
       font-size: 12px;
       color: var(--color-side);
-      opacity: 0.65;
+      animation: md-reader-folder-pulse 1.4s ease-in-out infinite;
+    }
+
+    @keyframes md-reader-folder-pulse {
+      0%,
+      100% {
+        opacity: 0.4;
+      }
+      50% {
+        opacity: 0.85;
+      }
     }
 
     &__body {
@@ -493,7 +615,8 @@ body.md-reader {
       position: absolute;
       left: 16px;
       transition: background 0.1s, color 0.1s, transform 0.3s;
-      transform: translateX(@side-width);
+      // 跟随侧栏实际宽度（单栏 260px / 两栏 500px），否则两栏模式下按钮会落进侧栏内部被遮住
+      transform: translateX(var(--md-side-width));
     }
     &--go-top {
       position: fixed;
