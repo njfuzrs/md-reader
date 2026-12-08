@@ -27,7 +27,7 @@
     "default_popup": "popup.html"
   },
   "permissions": ["activeTab", "storage"],
-  "host_permissions": ["*://*/*"],
+  "host_permissions": ["*://*/*", "file:///*"],
   "content_scripts": [
     {
       "js": ["js/content.js"],

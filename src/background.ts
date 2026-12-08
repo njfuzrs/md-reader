@@ -21,6 +21,9 @@ async function messageHandler(
     case 'fetch':
       fetchData(sender.url).then(callback)
       break
+    case 'listDir':
+      fetchDirHtml(data?.url).then(callback)
+      break
   }
 }
 
@@ -39,6 +42,26 @@ async function fetchData(url?: string) {
     })
 }
 
+/**
+ * 读取本地目录索引页，用于渲染文件夹目录树。
+ *
+ * 注意：file:// 目录请求返回的 status 是 0（不是 200），因此不能用 res.ok
+ * 判断成功，只要拿到非空文本就视为成功。content script 在 file:// 页面上
+ * 受 opaque origin 限制读不到任何本地内容，必须由这里代取。
+ */
+async function fetchDirHtml(url?: string) {
+  if (!url) return { ok: false, error: 'URL is undefined.' }
+
+  try {
+    const res = await fetch(url)
+    const html = await res.text()
+    return { ok: html.length > 0, html }
+  } catch (err) {
+    console.error(err)
+    return { ok: false, error: String((err as Error)?.message || err) }
+  }
+}
+
 // Chrome extension shortcuts
 chrome.commands.onCommand.addListener(action => {
   commands[action]?.(messageHandler)
@@ -51,6 +74,7 @@ const actionMap = {
   mdPlugins: 'updateMdPlugins',
   pageTheme: 'updatePageTheme',
   hiddenSide: 'toggleSide',
+  folderTree: 'updateFolderTree',
 }
 
 function updatePage(key: keyof typeof actionMap, value?: any) {

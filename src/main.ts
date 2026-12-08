@@ -16,14 +16,27 @@ import {
   darkMediaQuery,
   getMediaQueryTheme,
   toTheme,
+  BODY,
 } from '@/shared'
 import codeIcon from '@/images/icon_code.svg'
 import sideIcon from '@/images/icon_side.svg'
 import goTopIcon from '@/images/icon_go_top.svg'
+import i18n from '@/config/i18n'
+import {
+  canBrowseFolder,
+  getDirName,
+  getDirUrl,
+  getParentDirUrl,
+  normalizeUrl,
+  parseDirIndex,
+  pickTreeEntries,
+  type DirEntry,
+} from '@/core/folder-tree'
 import '@/style/index.less'
 
 function main(data: Data) {
   const configData = getDefaultData(data)
+  const localize = i18n(configData.language)
   const actions = {
     reload() {
       window.location.reload()
@@ -51,6 +64,10 @@ function main(data: Data) {
     },
     toggleSide() {
       onToggleSide()
+    },
+    updateFolderTree() {
+      // 目录树是否挂载取决于首次渲染时的配置，直接重载最可靠
+      window.location.reload()
     },
   }
   chrome.runtime.onMessage.addListener(({ action, data: { key, value } }) => {
@@ -138,6 +155,24 @@ function main(data: Data) {
   renderSide()
   document.addEventListener('scroll', throttle(onScroll, 100))
 
+  /* render side panel: folder tree (left) + outline (right) on local pages */
+  const browserable = canBrowseFolder()
+  let folderPanel: Ele<HTMLElement> = null
+  let folderRootDir = ''
+  const sideWrap = new Ele<HTMLElement>('div', {
+    className: className.SIDE_WRAP,
+  })
+
+  if (browserable && configData.folderTree) {
+    // 两栏并排：文件夹树在左，文档大纲在右，侧边栏整体加宽
+    BODY.classList.add(className.TWO_COL)
+    folderRootDir = getDirUrl(location.href)
+    folderPanel = new Ele<HTMLElement>('div', { className: className.FOLDER })
+    sideWrap.append(folderPanel)
+    renderFolderPanel()
+  }
+  sideWrap.append(mdSide)
+
   /* render raw toggle button */
   const rawToggleBtn = new Ele<HTMLElement>(
     'button',
@@ -219,7 +254,8 @@ function main(data: Data) {
   )
 
   /* mount elements */
-  lifecycle.mount([buttonWrap, mdBody, mdSide])
+  const mountNodes = [buttonWrap, mdBody, sideWrap]
+  lifecycle.mount(mountNodes)
   updateAnchorPosition()
 
   darkMediaQuery.addEventListener('change', (e: MediaQueryListEvent) => {
@@ -370,6 +406,116 @@ function main(data: Data) {
         }
       })
     }
+  }
+
+  /* ---------- folder tree ---------- */
+
+  function renderFolderPanel() {
+    if (!folderPanel) return
+    folderPanel.innerHTML = ''
+
+    const head = new Ele<HTMLElement>('div', {
+      className: className.FOLDER_HEAD,
+    })
+    const upBtn = new Ele<HTMLElement>('button', {
+      className: className.FOLDER_UP,
+      title: localize('folder_up'),
+    })
+    upBtn.textContent = '↑'
+    upBtn.on('click', () => {
+      const parent = getParentDirUrl(folderRootDir)
+      if (parent) {
+        folderRootDir = parent
+        renderFolderPanel()
+      }
+    })
+    const rootName = new Ele<HTMLElement>('span', {
+      className: className.FOLDER_ROOT,
+    })
+    rootName.textContent = getDirName(folderRootDir)
+    rootName.ele.title = folderRootDir
+    head.append([upBtn, rootName])
+
+    const listWrap = new Ele<HTMLElement>('div', {
+      className: className.FOLDER_LIST,
+    })
+    const loading = new Ele<HTMLElement>('div', {
+      className: className.FOLDER_LOADING,
+    })
+    loading.textContent = localize('folder_loading')
+
+    folderPanel.append([head, listWrap])
+    listWrap.append(loading)
+
+    loadDir(folderRootDir).then(entries => {
+      loading.remove()
+      const treeEntries = pickTreeEntries(entries)
+      if (!treeEntries.length) {
+        const empty = new Ele<HTMLElement>('div', {
+          className: className.FOLDER_EMPTY,
+        })
+        empty.textContent = localize('folder_empty')
+        listWrap.append(empty)
+        return
+      }
+      const list = new Ele<HTMLElement>('ul')
+      renderDirEntries(treeEntries, list)
+      listWrap.append(list)
+    })
+  }
+
+  function renderDirEntries(entries: DirEntry[], list: Ele<HTMLElement>) {
+    const currentUrl = normalizeUrl(location.href)
+    entries.forEach(entry => {
+      const li = new Ele<HTMLElement>('li', {
+        className: entry.isDir
+          ? [className.FOLDER_LI, className.FOLDER_LI_DIR]
+          : className.FOLDER_LI,
+      })
+      const label = new Ele<HTMLElement>(entry.isDir ? 'button' : 'a', {
+        className: className.FOLDER_LABEL,
+      })
+      label.textContent = entry.name
+      label.ele.title = entry.name
+
+      if (entry.isDir) {
+        const childList = new Ele<HTMLElement>('ul')
+        li.append([label, childList])
+        label.on('click', () => {
+          const expanded = li.classList.toggle(className.FOLDER_LI_EXPANDED)
+          if (!expanded || li.ele.dataset.loaded) return
+          li.ele.dataset.loaded = '1'
+          loadDir(entry.url).then(children => {
+            renderDirEntries(pickTreeEntries(children), childList)
+          })
+        })
+      } else {
+        ;(label.ele as HTMLAnchorElement).href = entry.url
+        if (normalizeUrl(entry.url) === currentUrl) {
+          li.classList.add(className.FOLDER_LI_ACTIVE)
+        }
+        li.append(label)
+      }
+
+      list.append(li)
+    })
+  }
+
+  function loadDir(dirUrl: string): Promise<DirEntry[]> {
+    return new Promise(resolve => {
+      chrome.runtime.sendMessage(
+        { action: 'listDir', data: { url: dirUrl } },
+        (res?: { ok?: boolean; html?: string }) => {
+          // 读不到（权限未开 / 无目录索引）时按空目录处理，不打扰阅读
+          void chrome.runtime.lastError
+          if (!res?.ok || !res.html) {
+            resolve([])
+            return
+          }
+          resolve(parseDirIndex(res.html, dirUrl))
+        },
+      )
+    })
   }
 }
 

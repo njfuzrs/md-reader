@@ -1,7 +1,13 @@
 @import url('./variable.less');
 @side-width: 260px;
+@folder-width: 240px;
+// 注意：Less 不会对 CSS 自定义属性的值做运算，必须先在变量里算好再赋给 --md-*
+@side-total-width: @side-width + @folder-width;
 
 body.md-reader {
+  // 侧边栏总宽；两栏模式（md-reader--two-col）下会加宽
+  --md-side-width: @side-width;
+  --md-folder-width: 0px;
   margin: 0;
   padding: 0;
   background: var(--color-bg);
@@ -16,25 +22,50 @@ body.md-reader {
     box-sizing: border-box;
   }
 
+  // 文件夹树 + 文档大纲两栏并排
+  &.md-reader--two-col {
+    --md-side-width: @side-total-width;
+    --md-folder-width: @folder-width;
+  }
+
+  // 窄屏下两栏太挤，退回单栏：隐藏文件夹栏，只留大纲
+  @media screen and (max-width: 1200px) {
+    &.md-reader--two-col {
+      --md-side-width: @side-width;
+      --md-folder-width: 0px;
+      .md-reader__folder {
+        display: none;
+      }
+    }
+  }
+
   .md-reader {
-    &__side {
-      overflow: auto;
+    // 两栏容器：文件夹树在左、大纲在右，各自独立滚动
+    &__side-wrap {
+      display: flex;
+      overflow: hidden;
       position: fixed;
       top: 0;
       bottom: 0;
       left: 0;
-      width: @side-width;
+      z-index: 1;
+      width: var(--md-side-width);
+      border-right: 1px solid var(--color-side-border);
+      background: var(--color-side-bg);
+      transition: transform 0.3s, box-shadow 0.5s, width 0.3s;
+      will-change: transform, box-shadow;
+    }
+
+    &__side {
+      overflow: auto;
+      flex: 1 1 0;
+      min-width: 0;
       line-height: 1.4;
       font-size: 14px;
       padding: 22px 0;
-      border-right: 1px solid var(--color-side-border);
       margin: 0;
       list-style: none;
       color: var(--color-side);
-      background: var(--color-side-bg);
-      transition: transform 0.3s, box-shadow 0.5s;
-      will-change: transform, box-shadow;
-      z-index: 1;
       li {
         &.md-reader__side-li--active {
           a {
@@ -87,9 +118,126 @@ body.md-reader {
       }
     }
 
+    // 文件夹栏：固定宽度、独立滚动，与右侧大纲并排
+    &__folder {
+      display: flex;
+      flex: 0 0 var(--md-folder-width);
+      flex-direction: column;
+      overflow: auto;
+      min-width: 0;
+      padding: 22px 0;
+      border-right: 1px solid var(--color-side-border);
+      color: var(--color-side);
+    }
+
+    &__folder-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 16px 10px;
+      margin-bottom: 2px;
+      border-bottom: 1px solid var(--color-side-border);
+    }
+
+    &__folder-up {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      font-size: 13px;
+      line-height: 1;
+      border: 1px solid var(--color-side-border);
+      border-radius: 5px;
+      background: transparent;
+      color: var(--color-side);
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+      &:hover {
+        color: var(--color-primary);
+        border-color: var(--color-primary);
+      }
+    }
+
+    &__folder-root {
+      overflow: hidden;
+      font-size: 13px;
+      font-weight: bolder;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: var(--color-side);
+    }
+
+    &__folder-list {
+      padding: 6px 0 12px;
+      font-size: 13px;
+      ul {
+        padding: 0;
+        margin: 0;
+        list-style: none;
+      }
+      // 子目录默认收起，由 li 的 expanded 状态展开
+      ul ul {
+        display: none;
+        padding-left: 14px;
+      }
+    }
+
+    &__folder-li--dir {
+      > .md-reader__folder-label::before {
+        content: '▸';
+        display: inline-block;
+        width: 1em;
+        margin-right: 2px;
+        transition: transform 0.15s;
+        transform-origin: center;
+      }
+      &.md-reader__folder-li--expanded {
+        > ul {
+          display: block;
+        }
+        > .md-reader__folder-label::before {
+          transform: rotate(90deg);
+        }
+      }
+    }
+
+    &__folder-li--active > .md-reader__folder-label {
+      font-weight: bolder;
+      color: var(--color-primary);
+    }
+
+    &__folder-label {
+      overflow: hidden;
+      display: block;
+      width: 100%;
+      padding: 0.28em 16px 0.28em 10px;
+      font: inherit;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-decoration: none;
+      color: inherit;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      cursor: pointer;
+      &:hover {
+        color: var(--color-primary);
+      }
+    }
+
+    &__folder-empty,
+    &__folder-loading {
+      padding: 10px 16px;
+      font-size: 12px;
+      color: var(--color-side);
+      opacity: 0.65;
+    }
+
     &__body {
       min-height: 100vh;
-      --side-width: @side-width;
+      // 跟随侧边栏总宽：单栏 260px，两栏 500px，收起时被 media query / side-collapsed 置 0
+      --side-width: var(--md-side-width);
       padding-left: var(--side-width);
       transition: padding 0.3s;
       .md-reader__markdown-content {
@@ -223,7 +371,7 @@ body.md-reader {
     }
 
     @media screen and (max-width: 960px) {
-      &__side {
+      &__side-wrap {
         transform: translateX(-100%);
         border-color: transparent;
       }
@@ -264,7 +412,7 @@ body.md-reader {
 
   &.side-collapsed {
     .md-reader {
-      &__side {
+      &__side-wrap {
         transform: translateX(-100%);
         border-color: transparent;
       }
@@ -278,7 +426,7 @@ body.md-reader {
   }
   &.side-expanded {
     .md-reader {
-      &__side {
+      &__side-wrap {
         box-shadow: var(--color-side-shadow);
         transform: translateX(0);
       }
