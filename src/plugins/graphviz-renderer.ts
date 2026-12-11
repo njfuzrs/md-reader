@@ -1,12 +1,12 @@
 import { instance } from '@viz-js/viz'
 import {
-  decodeGraphvizSource,
+  decodeDiagramSource,
   GRAPHVIZ_CLASS,
   GRAPHVIZ_CONTENT_CLASS,
   GRAPHVIZ_ERROR_CLASS,
   GRAPHVIZ_SOURCE_ATTR,
   GRAPHVIZ_STATUS_ATTR,
-} from '@/core/graphviz'
+} from '@/core/diagram'
 
 let vizPromise: ReturnType<typeof instance> | null = null
 
@@ -35,7 +35,7 @@ async function renderGraphvizElement(element: HTMLElement) {
     return
   }
 
-  const code = decodeGraphvizSource(source)
+  const code = decodeDiagramSource(source)
   const codeElement = element.querySelector(`.${GRAPHVIZ_CONTENT_CLASS}`)
   const previousError = element.querySelector(`.${GRAPHVIZ_ERROR_CLASS}`)
   previousError?.remove()

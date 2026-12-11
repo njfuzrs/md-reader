@@ -11,9 +11,8 @@ import mFootnote from 'markdown-it-footnote'
 import mTaskLists from 'markdown-it-task-lists'
 import mToc from 'markdown-it-table-of-contents'
 import mKatex from '@traptitech/markdown-it-katex'
-import mMermaid from '@md-reader/markdown-it-mermaid'
 import mAlert from '@/plugins/alert'
-import mGraphvizBlock from '@/plugins/graphviz-block'
+import mDiagramBlock from '@/plugins/diagram-block'
 import mMultimdTable from 'markdown-it-multimd-table'
 import MD_PLUGINS from '@/config/md-plugins'
 import successIcon from '@/images/icon_success.svg'
@@ -30,10 +29,6 @@ const PLUGINS: Plugins = {
   Ins: [mIns],
   Abbr: [mAbbr],
   Katex: [mKatex],
-  Mermaid: ({ theme }) => [
-    mMermaid,
-    { theme: theme === 'dark' ? 'dark' : 'default', themeVariables: undefined },
-  ],
   Mark: [mMark],
   Deflist: [mDeflist],
   Footnote: [mFootnote],
@@ -99,9 +94,9 @@ function initRender({ config = {}, plugins = [...MD_PLUGINS] }: MdOptions) {
   })
 
   if (plugins.includes('Mermaid')) {
-    // Install after diagram plugins so Graphviz can override Mermaid fences when
-    // the block content is actually DOT syntax.
-    md.use(mGraphvizBlock)
+    // Diagram fences become placeholders and are rendered after insertion by
+    // src/plugins/mermaid-renderer.ts (Mermaid render is asynchronous).
+    md.use(mDiagramBlock)
   }
 
   return md

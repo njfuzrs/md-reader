@@ -1,7 +1,12 @@
 import type MarkdownIt from 'markdown-it'
-import { isGraphvizCodeBlock, renderGraphvizPlaceholder } from '@/core/graphviz'
+import {
+  isGraphvizCodeBlock,
+  isMermaidCodeBlock,
+  renderGraphvizPlaceholder,
+  renderMermaidPlaceholder,
+} from '@/core/diagram'
 
-export default function GraphvizBlockPlugin(md: MarkdownIt) {
+export default function DiagramBlockPlugin(md: MarkdownIt) {
   const fallbackFence = md.renderer.rules.fence?.bind(md.renderer.rules)
 
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
@@ -11,6 +16,10 @@ export default function GraphvizBlockPlugin(md: MarkdownIt) {
 
     if (isGraphvizCodeBlock(info, code)) {
       return renderGraphvizPlaceholder(code)
+    }
+
+    if (isMermaidCodeBlock(info)) {
+      return renderMermaidPlaceholder(code)
     }
 
     if (fallbackFence) {

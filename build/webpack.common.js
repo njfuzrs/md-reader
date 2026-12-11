@@ -90,6 +90,10 @@ module.exports = {
           to: 'images',
         },
         {
+          from: require.resolve('mermaid/dist/mermaid.min.js'),
+          to: 'js/vendor/mermaid.min.js',
+        },
+        {
           from: resolve(__dirname, '../src/popup/index.html'),
           to: 'popup.html',
         },
